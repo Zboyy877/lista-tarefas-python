@@ -1,72 +1,314 @@
 import tkinter as tk
-from tkinter import font
 import json
 import os
+from datetime import datetime
+from tkcalendar import DateEntry
 
-arquivo_json = "tarefas.json"
 
-janela = tk.Tk()
-janela.title("Lista de Tarefas")
-janela.geometry("420x560")
+APP_VERSION = "2.9"
+import sys
+import os
 
-fonte_normal = font.Font(size=10)
-fonte_riscada = font.Font(size=10, overstrike=True)
+def caminho_recurso(relativo):
+    try:
+        base_path = sys._MEIPASS
+    except Exception:
+        base_path = os.path.abspath(".")
 
-tema_escuro = True
+    return os.path.join(base_path, relativo)
+
+
+ARQUIVO_DADOS = caminho_recurso("dados.json")
 
 
 # =========================
-# CARREGAR CONFIGURAÇÃO JSON
+# PLACEHOLDER PROFISSIONAL
 # =========================
 
-def carregar_json():
+def aplicar_placeholder(entry, texto):
 
-    if not os.path.exists(arquivo_json):
+    entry.insert(0, texto)
+    entry.config(fg="gray")
 
-        return {"tema": "escuro", "tarefas": []}
+    def on_focus_in(event):
 
-    with open(arquivo_json, "r", encoding="utf-8") as arquivo:
+        if entry.get() == texto:
 
-        try:
+            entry.delete(0, tk.END)
+            entry.config(fg="black")
 
+    def on_focus_out(event):
+
+        if entry.get() == "":
+
+            entry.insert(0, texto)
+            entry.config(fg="gray")
+
+    entry.bind("<FocusIn>", on_focus_in)
+    entry.bind("<FocusOut>", on_focus_out)
+
+
+# =========================
+# CARREGAR DADOS
+# =========================
+
+def carregar_dados():
+
+    if os.path.exists(ARQUIVO_DADOS):
+
+        with open(ARQUIVO_DADOS, "r", encoding="utf-8") as arquivo:
             return json.load(arquivo)
 
-        except:
+    return {
 
-            return {"tema": "escuro", "tarefas": []}
-
-
-# =========================
-# SALVAR JSON COMPLETO
-# =========================
-
-def salvar_json():
-
-    tarefas = []
-
-    itens = lista.get(0, tk.END)
-
-    for item in itens:
-
-        tarefas.append({
-
-            "texto": item[2:],
-
-            "concluida": item.startswith("☑")
-
-        })
-
-    dados = {
-
-        "tema": "escuro" if tema_escuro else "claro",
-
-        "tarefas": tarefas
+        "tarefas": [],
+        "tema_escuro": True
 
     }
 
-    with open(arquivo_json, "w", encoding="utf-8") as arquivo:
 
-        json.dump(dados, arquivo, indent=4, ensure_ascii=False)
+dados = carregar_dados()
+
+tarefas = dados["tarefas"]
+tema_escuro = dados["tema_escuro"]
+
+prioridade_atual = "Intermediário"
+categoria_atual = "Pessoal"
+filtro_atual = "todas"
+texto_busca = ""
+
+
+# =========================
+# CORES PRIORIDADE
+# =========================
+
+cores_prioridade = {
+
+    "Não muito importante": "#2ecc71",
+    "Intermediário": "#f1c40f",
+    "Muito importante": "#e74c3c"
+
+}
+
+
+# =========================
+# SALVAR
+# =========================
+
+def salvar_dados():
+
+    dados["tarefas"] = tarefas
+    dados["tema_escuro"] = tema_escuro
+
+    with open(ARQUIVO_DADOS, "w", encoding="utf-8") as arquivo:
+
+        json.dump(
+            dados,
+            arquivo,
+            indent=4,
+            ensure_ascii=False
+        )
+
+
+# =========================
+# BUSCA
+# =========================
+
+def atualizar_busca(event=None):
+
+    global texto_busca
+
+    texto_busca = entrada_busca.get()
+
+    atualizar_lista()
+
+
+# =========================
+# FILTRO
+# =========================
+
+def definir_filtro(valor):
+
+    global filtro_atual
+
+    filtro_atual = valor
+
+    atualizar_lista()
+
+
+# =========================
+# PRIORIDADE
+# =========================
+
+def selecionar_prioridade(valor):
+
+    global prioridade_atual
+
+    prioridade_atual = valor
+
+    for nome in botoes_prioridade:
+
+        botoes_prioridade[nome]["relief"] = "raised"
+
+    botoes_prioridade[valor]["relief"] = "sunken"
+
+
+# =========================
+# CATEGORIA
+# =========================
+
+def selecionar_categoria(valor):
+
+    global categoria_atual
+
+    categoria_atual = valor
+
+    for nome in botoes_categoria:
+
+        botoes_categoria[nome]["relief"] = "raised"
+
+    botoes_categoria[valor]["relief"] = "sunken"
+
+
+# =========================
+# ADICIONAR TAREFA
+# =========================
+
+def adicionar_tarefa():
+
+    texto = entrada.get().strip()
+
+    if texto == "" or texto == "✍ Digite uma tarefa...":
+        return
+
+    prazo = entrada_prazo.get_date().strftime("%Y-%m-%d")
+
+    data_criacao = datetime.now().strftime("%Y-%m-%d")
+
+    tarefas.append({
+
+        "texto": texto,
+        "concluida": False,
+        "prioridade": prioridade_atual,
+        "categoria": categoria_atual,
+        "criacao": data_criacao,
+        "prazo": prazo
+
+    })
+
+    entrada.delete(0, tk.END)
+
+    atualizar_interface()
+
+
+# =========================
+# CONCLUIR
+# =========================
+
+def concluir_tarefa():
+
+    selecionado = lista.curselection()
+
+    if not selecionado:
+        return
+
+    tarefas_filtradas[selecionado[0]]["concluida"] = True
+
+    atualizar_interface()
+
+
+# =========================
+# REMOVER
+# =========================
+
+def remover_tarefa(event=None):
+
+    selecionado = lista.curselection()
+
+    if not selecionado:
+        return
+
+    tarefas.remove(tarefas_filtradas[selecionado[0]])
+
+    atualizar_interface()
+
+
+# =========================
+# LIMPAR CONCLUÍDAS
+# =========================
+
+def limpar_concluidas():
+
+    global tarefas
+
+    tarefas = [t for t in tarefas if not t["concluida"]]
+
+    atualizar_interface()
+
+
+# =========================
+# FILTRO + BUSCA
+# =========================
+
+def aplicar_filtro(lista_original):
+
+    resultado = lista_original
+
+    if filtro_atual == "pendentes":
+
+        resultado = [t for t in resultado if not t["concluida"]]
+
+    elif filtro_atual == "concluidas":
+
+        resultado = [t for t in resultado if t["concluida"]]
+
+    if texto_busca and texto_busca != "🔍 Buscar tarefa...":
+
+        resultado = [
+
+            t for t in resultado
+            if texto_busca.lower() in t["texto"].lower()
+
+        ]
+
+    return resultado
+
+
+# =========================
+# LISTA
+# =========================
+
+def atualizar_lista():
+
+    global tarefas_filtradas
+
+    lista.delete(0, tk.END)
+
+    tarefas_filtradas = aplicar_filtro(tarefas)
+
+    hoje = datetime.now().strftime("%Y-%m-%d")
+
+    for i, tarefa in enumerate(tarefas_filtradas):
+
+        texto = tarefa["texto"]
+
+        prazo = tarefa.get("prazo", "Sem prazo")
+
+        prioridade = tarefa["prioridade"]
+
+        cor = cores_prioridade[prioridade]
+
+        if prazo < hoje and not tarefa["concluida"]:
+
+            texto = "⚠ ATRASADA: " + texto
+
+        if tarefa["concluida"]:
+
+            texto = "✔ " + texto
+
+        lista.insert(tk.END, f"{texto} | 📅 {prazo}")
+
+        lista.itemconfig(i, fg=cor)
 
 
 # =========================
@@ -75,96 +317,25 @@ def salvar_json():
 
 def atualizar_contador():
 
-    tarefas = lista.get(0, tk.END)
+    restantes = sum(not t["concluida"] for t in tarefas)
 
-    pendentes = 0
+    contador_label.config(text=f"{restantes} tarefas pendentes")
 
-    for tarefa in tarefas:
 
-        if tarefa.startswith("☐"):
+# =========================
+# INTERFACE UPDATE
+# =========================
 
-            pendentes += 1
+def atualizar_interface():
 
-    contador_label.config(
-
-        text=f"Tarefas pendentes: {pendentes}"
-
-    )
+    atualizar_lista()
+    atualizar_contador()
+    salvar_dados()
 
 
 # =========================
 # TEMA
 # =========================
-
-def aplicar_tema():
-
-    global cor_fundo
-    global cor_texto
-    global cor_lista
-    global cor_botao
-    global cor_botao_hover
-
-    if tema_escuro:
-
-        cor_fundo = "#1e1e1e"
-        cor_texto = "#ffffff"
-        cor_lista = "#2b2b2b"
-        cor_botao = "#3c3f41"
-        cor_botao_hover = "#505357"
-
-    else:
-
-        cor_fundo = "#f5f5f5"
-        cor_texto = "#000000"
-        cor_lista = "#ffffff"
-        cor_botao = "#d6d6d6"
-        cor_botao_hover = "#bfbfbf"
-
-    atualizar_interface()
-
-
-def atualizar_interface():
-
-    janela.configure(bg=cor_fundo)
-
-    entrada.configure(
-
-        bg=cor_lista,
-
-        fg=cor_texto,
-
-        insertbackground=cor_texto
-
-    )
-
-    lista.configure(
-
-        bg=cor_lista,
-
-        fg=cor_texto
-
-    )
-
-    contador_label.configure(
-
-        bg=cor_fundo,
-
-        fg=cor_texto
-
-    )
-
-    for botao in botoes:
-
-        botao.configure(
-
-            bg=cor_botao,
-
-            fg=cor_texto,
-
-            activebackground=cor_botao_hover
-
-        )
-
 
 def alternar_tema():
 
@@ -173,184 +344,216 @@ def alternar_tema():
     tema_escuro = not tema_escuro
 
     aplicar_tema()
+    salvar_dados()
 
-    salvar_json()
 
+def aplicar_tema():
 
-# =========================
-# INTERFACE
-# =========================
+    if tema_escuro:
 
-entrada = tk.Entry(janela, width=30)
-entrada.pack(pady=10)
-
-lista = tk.Listbox(janela, width=40)
-lista.pack(pady=10)
-
-contador_label = tk.Label(
-
-    janela,
-
-    text="Tarefas pendentes: 0",
-
-    font=("Arial", 10, "bold")
-
-)
-
-contador_label.pack(pady=5)
-
-
-# =========================
-# FUNÇÕES TAREFA
-# =========================
-
-def adicionar():
-
-    tarefa = entrada.get()
-
-    if tarefa != "":
-
-        lista.insert(
-
-            tk.END,
-
-            "☐ " + tarefa
-
-        )
-
-        entrada.delete(0, tk.END)
-
-        salvar_json()
-
-        atualizar_contador()
-
-
-def remover():
-
-    selecionado = lista.curselection()
-
-    if selecionado:
-
-        lista.delete(selecionado)
-
-        salvar_json()
-
-        atualizar_contador()
-
-
-def concluir():
-
-    selecionado = lista.curselection()
-
-    if selecionado:
-
-        index = selecionado[0]
-
-        texto = lista.get(index)
-
-        if texto.startswith("☐"):
-
-            novo = texto.replace("☐", "☑", 1)
-
-            lista.delete(index)
-
-            lista.insert(index, novo)
-
-            lista.itemconfig(index, font=fonte_riscada)
-
-        else:
-
-            novo = texto.replace("☑", "☐", 1)
-
-            lista.delete(index)
-
-            lista.insert(index, novo)
-
-            lista.itemconfig(index, font=fonte_normal)
-
-        salvar_json()
-
-        atualizar_contador()
-
-
-def limpar_concluidas():
-
-    tarefas = lista.get(0, tk.END)
-
-    lista.delete(0, tk.END)
-
-    for tarefa in tarefas:
-
-        if not tarefa.startswith("☑"):
-
-            lista.insert(tk.END, tarefa)
-
-    salvar_json()
-
-    atualizar_contador()
-
-
-# =========================
-# BOTÕES
-# =========================
-
-botoes = []
-
-def criar_botao(texto, comando):
-
-    botao = tk.Button(
-
-        janela,
-
-        text=texto,
-
-        command=comando,
-
-        relief="flat",
-
-        width=22
-
-    )
-
-    botao.pack(pady=5)
-
-    botoes.append(botao)
-
-
-criar_botao("Adicionar", adicionar)
-
-criar_botao("Remover", remover)
-
-criar_botao("Concluir tarefa ✔", concluir)
-
-criar_botao("Limpar concluídas 🧹", limpar_concluidas)
-
-criar_botao("Alternar tema 🌙☀️", alternar_tema)
-
-
-# =========================
-# INICIAR APP
-# =========================
-
-dados = carregar_json()
-
-tema_escuro = dados["tema"] == "escuro"
-
-aplicar_tema()
-
-for tarefa in dados["tarefas"]:
-
-    if tarefa["concluida"]:
-
-        lista.insert(tk.END, "☑ " + tarefa["texto"])
-
-        lista.itemconfig(tk.END, font=fonte_riscada)
+        bg = "#000000"
+        fg = "white"
 
     else:
 
-        lista.insert(tk.END, "☐ " + tarefa["texto"])
+        bg = "white"
+        fg = "black"
+
+    root.config(bg=bg)
+
+    for widget in root.winfo_children():
+
+        try:
+            widget.config(bg=bg, fg=fg)
+        except:
+            pass
 
 
-atualizar_contador()
+# =========================
+# APP
+# =========================
 
-janela.mainloop()
+root = tk.Tk()
+
+root.title(f"Lista Inteligente v{APP_VERSION}")
+
+root.state("zoomed")
+
+
+titulo = tk.Label(
+
+    root,
+    text="Lista Inteligente de Tarefas",
+    font=("Segoe UI", 24, "bold")
+
+)
+
+titulo.pack(pady=15)
+
+
+contador_label = tk.Label(root, font=("Segoe UI", 12))
+
+contador_label.pack()
+
+
+# BUSCA
+
+entrada_busca = tk.Entry(root, font=("Segoe UI", 12))
+
+entrada_busca.pack(fill="x", padx=40, pady=5)
+
+entrada_busca.bind("<KeyRelease>", atualizar_busca)
+
+aplicar_placeholder(entrada_busca, "🔍 Buscar tarefa...")
+
+
+# INPUT TAREFA
+
+frame_input = tk.Frame(root)
+
+frame_input.pack(pady=10)
+
+
+entrada = tk.Entry(frame_input, font=("Segoe UI", 14), width=40)
+
+entrada.pack(side="left", padx=10)
+
+entrada.bind("<Return>", lambda e: adicionar_tarefa())
+
+aplicar_placeholder(entrada, "✍ Digite uma tarefa...")
+
+
+entrada_prazo = DateEntry(
+
+    frame_input,
+    font=("Segoe UI", 12),
+    width=18,
+    date_pattern="yyyy-mm-dd",
+    background="black",
+    foreground="white",
+    borderwidth=2
+
+)
+
+entrada_prazo.pack(side="left", padx=5)
+
+
+tk.Button(
+
+    frame_input,
+    text="Adicionar",
+    bg="black",
+    fg="white",
+    command=adicionar_tarefa
+
+).pack(side="left", padx=10)
+
+
+# PRIORIDADE
+
+frame_prioridade = tk.Frame(root)
+
+frame_prioridade.pack(pady=10)
+
+botoes_prioridade = {}
+
+for prioridade, cor in cores_prioridade.items():
+
+    btn = tk.Button(
+
+        frame_prioridade,
+        text=prioridade,
+        width=20,
+        bg=cor,
+        fg="black",
+        relief="raised",
+        command=lambda x=prioridade:
+        selecionar_prioridade(x)
+
+    )
+
+    btn.pack(side="left", padx=6)
+
+    botoes_prioridade[prioridade] = btn
+
+
+botoes_prioridade[prioridade_atual].config(relief="sunken")
+
+
+# CATEGORIA
+
+frame_categoria = tk.Frame(root)
+
+frame_categoria.pack()
+
+botoes_categoria = {}
+
+for c in ["Trabalho", "Estudo", "Pessoal"]:
+
+    btn = tk.Button(
+
+        frame_categoria,
+        text=c,
+        width=15,
+        bg="white",
+        fg="black",
+        command=lambda x=c:
+        selecionar_categoria(x)
+
+    )
+
+    btn.pack(side="left", padx=5)
+
+    botoes_categoria[c] = btn
+
+
+# FILTROS
+
+frame_filtros = tk.Frame(root)
+
+frame_filtros.pack(pady=5)
+
+for f in ["todas", "pendentes", "concluidas"]:
+
+    tk.Button(
+
+        frame_filtros,
+        text=f.capitalize(),
+        command=lambda x=f:
+        definir_filtro(x)
+
+    ).pack(side="left", padx=5)
+
+
+# LISTA
+
+lista = tk.Listbox(root, font=("Segoe UI", 14))
+
+lista.pack(fill="both", expand=True, padx=40, pady=20)
+
+lista.bind("<Delete>", remover_tarefa)
+
+
+# RODAPÉ
+
+frame_footer = tk.Frame(root)
+
+frame_footer.pack(pady=10)
+
+
+tk.Button(frame_footer, text="Concluir", command=concluir_tarefa).pack(side="left", padx=5)
+
+tk.Button(frame_footer, text="Remover", command=remover_tarefa).pack(side="left", padx=5)
+
+tk.Button(frame_footer, text="Limpar concluídas", command=limpar_concluidas).pack(side="left", padx=5)
+
+tk.Button(frame_footer, text="Alternar tema", command=alternar_tema).pack(side="left", padx=5)
+
+
+aplicar_tema()
+
+atualizar_interface()
+
+entrada.focus()
+
+root.mainloop()
